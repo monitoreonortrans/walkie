@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<base target="_top">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Walkie · NORTRANS</title>
+<style>
+:root{--brand:#ee6a00;--fg:#1d2024;--mut:#5f6773;--bg:#f4f5f7;--panel:#fff;--line:#d9dde3;--ok:#1e9e4a;--bad:#d64545;--sans:"Segoe UI",system-ui,Arial,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px var(--sans)}
+header{background:#1d2024;color:#fff;padding:12px 16px;border-bottom:4px solid var(--brand);display:flex;gap:10px;align-items:center}
+header b{font-size:17px}header .s{color:#b9c0c9;font-size:12.5px}
+.oculto{display:none!important}
+.caja{max-width:560px;margin:0 auto;padding:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+input,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:16px var(--sans);background:#fff;color:var(--fg)}
+button{font:600 15px var(--sans);border-radius:10px;border:1px solid var(--line);background:#fff;padding:10px 14px;cursor:pointer;color:var(--fg)}
+button.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.err{color:var(--bad);font-size:13.5px;min-height:18px;margin-top:6px}
+.gris{color:var(--mut);font-size:13px}
+/* conversación */
+#msgs{display:flex;flex-direction:column;gap:8px;padding:12px 0;min-height:120px}
+.m{max-width:85%;border-radius:14px;padding:8px 11px;background:#fff;border:1px solid var(--line);align-self:flex-start}
+.m.yo{align-self:flex-end;background:#fff1e5;border-color:#f6c9a3}
+.m .q{font-size:12px;color:var(--mut);margin-bottom:4px}
+.m button{padding:6px 10px;font-size:14px}
+.m.nuevo{box-shadow:0 0 0 3px rgba(238,106,0,.35)}
+/* botón apretar-y-hablar */
+.ptt{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 30%);padding:18px 0 14px;text-align:center}
+#bPtt{width:132px;height:132px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:15px;font-weight:700;
+  box-shadow:0 6px 18px rgba(238,106,0,.45);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#bPtt .ico{font-size:40px;display:block;line-height:1.1}
+#bPtt.grabando{background:var(--bad);transform:scale(1.07);box-shadow:0 0 0 12px rgba(214,69,69,.2)}
+#bPtt:disabled{background:#b9c0c9;box-shadow:none}
+#est{margin-top:8px;font-size:13.5px;color:var(--mut);min-height:20px}
+/* central */
+.central{display:flex;height:calc(100% - 62px)}
+.lado{width:330px;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column}
+.lado .h{padding:10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+#salas{overflow:auto;flex:1}
+.sala{padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;gap:8px;align-items:center}
+.sala:hover,.sala.on{background:#fff1e5}
+.sala .c{font-size:12px;color:var(--mut)}
+.badge{background:var(--bad);color:#fff;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700;margin-left:auto}
+.conv{flex:1;display:flex;flex-direction:column;min-width:0}
+.conv .h{padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.conv .cuerpo{flex:1;overflow:auto;padding:0 16px}
+label.ch{display:flex;gap:8px;align-items:center;font-size:13.5px}
+label.ch input{width:auto}
+@media (max-width:760px){.central{flex-direction:column;height:auto}.lado{width:100%;max-height:40vh}}
+</style>
+</head>
+<body>
+<header><div style="font-size:26px">🎙</div><div><b id="tit">Hablar con NORTRANS</b><div class="s" id="sub"></div></div></header>
+
+<!-- ===================== PASAJERO ===================== -->
+<div id="pPas" class="caja oculto">
+  <div class="card" id="pNombre">
+    <p style="margin:0 0 10px"><b>Para hablar con la central escribe tu nombre</b> (obligatorio).</p>
+    <input id="nom" maxlength="40" placeholder="Nombre y apellido" autocomplete="name">
+    <div class="err" id="nomErr"></div>
+    <button class="pri" id="bEntrar" style="width:100%;margin-top:8px">Entrar</button>
+    <p class="gris" style="margin:12px 0 0">🔒 Conversación privada: solo la central de NORTRANS escucha lo que dices, y sus respuestas te llegan solo a ti (desde este teléfono). Los audios se borran a las 24 horas.</p>
+  </div>
+  <div id="pConv" class="oculto">
+    <div class="gris" id="quien"></div>
+    <div id="msgs"></div>
+    <div class="ptt">
+      <button id="bPtt"><span class="ico">🎙</span>Mantén apretado<br>para hablar</button>
+      <div id="est"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== CENTRAL ===================== -->
+<div id="pLogin" class="caja oculto">
+  <div class="card"><p style="margin:0 0 10px"><b>Central del walkie</b> · contraseña del dashboard</p>
+    <input type="password" id="lgClave" placeholder="Contraseña"><div class="err" id="lgErr"></div>
+    <button class="pri" id="lgBtn" style="width:100%;margin-top:8px">Entrar</button></div>
+</div>
+<div id="pCen" class="central oculto">
+  <div class="lado">
+    <div class="h">
+      <button class="pri" id="bActivar">🔊 Activar audio y escuchar</button>
+      <label class="ch"><input type="checkbox" id="vivo" checked> Reproducir solo lo que llega (en vivo)</label>
+      <select id="fCanal"><option value="">Todos los canales</option></select>
+      <input id="autor" maxlength="30" placeholder="Tu nombre (lo ve el pasajero)">
+    </div>
+    <div id="salas"></div>
+  </div>
+  <div class="conv">
+    <div class="h"><b id="cTit">Elige una conversación</b><span class="gris" id="cSub"></span>
+      <button id="bBloq" class="oculto" style="margin-left:auto;color:var(--bad)">Bloquear</button></div>
+    <div class="cuerpo"><div id="cMsgs" style="display:flex;flex-direction:column;gap:8px;padding:12px 0"></div></div>
+    <div class="ptt" style="background:var(--panel);border-top:1px solid var(--line);padding:12px">
+      <button id="bPttC" disabled style="width:110px;height:110px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-weight:700;touch-action:none;user-select:none"><span style="font-size:34px;display:block">🎙</span>Responder</button>
+      <div id="estC" class="gris" style="margin-top:6px">Mantén apretado (o la barra espaciadora) para responder</div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+// Lo que manda Google al servir la página; copiada en GitHub Pages, sale de la dirección
+const INY = {api: '<?!= api ?>', canal: '<?!= canal ?>', nombre: '<?!= nombreCanal ?>', modo: '<?!= modo ?>'};
+const Q = new URLSearchParams(location.search);
+const sirveGoogle = INY.api.indexOf("<" + "?") !== 0;
+const API = sirveGoogle ? INY.api : (Q.get("api") || "");
+const CANAL = sirveGoogle ? INY.canal : (Q.get("c") || "");
+const NOMBRE_CANAL = sirveGoogle ? INY.nombre : (Q.get("n") || CANAL);
+const CENTRAL = (sirveGoogle ? INY.modo : (Q.get("modo") || "")) === "central";
+const $ = s => document.querySelector(s);
+const esc = t => String(t == null ? "" : t).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const ls = {get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } }};
+function hora(t) { return new Date(t).toLocaleTimeString("es-CL", {timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit"}); }
+
+// ---------- a Google (POST; si falla y la sirve Google, google.script.run)
+function post(o) {
+  return fetch(API, {method: "POST", credentials: "omit", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify(o)})
+    .then(r => r.json());
+}
+function run(fn, args) {
+  return new Promise((ok, mal) => { if (!(window.google && google.script)) return mal(new Error("sin conexión")); google.script.run.withSuccessHandler(ok).withFailureHandler(mal)[fn](...args); });
+}
+function publico(o) {
+  o = Object.assign({tipo: "walkie", canal: CANAL}, o);
+  return post(o).catch(e => sirveGoogle ? run("walkieRun", [o]) : Promise.reject(e))
+    .then(j => { if (!j.ok) throw new Error(j.error || "falló"); return j; });
+}
+let SES = "";
+function api(f, ...a) {
+  let del = false;
+  return post({tipo: "api", v: SES, f: f, a: a}).then(j => { del = true; if (!j.ok) throw new Error(j.error || "falló"); return j.r; })
+    .catch(e => { if (del || !sirveGoogle) throw e; return run(f, [SES].concat(a)); })
+    .catch(e => { if (/Sin permiso/.test(e.message)) { ls.set("flota_sesion", ""); mostrarLogin("Tu sesión terminó: entra de nuevo"); } throw e; });
+}
+
+// ---------- audio: grabar (apretar y hablar) y reproducir
+let STREAM = null, REC = null, PARTES = [], T0 = 0, TOPE = null, MIME = "";
+function soportaMic() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder); }
+async function micro() {
+  if (STREAM && STREAM.active) return STREAM;
+  STREAM = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+  return STREAM;
+}
+async function empezar(estado, boton) {
+  if (REC) return;
+  try { await micro(); } catch (e) {
+    estado(e && e.name === "NotAllowedError" ? "⚠ El micrófono está bloqueado. Permítelo en el navegador (el candado junto a la dirección) y vuelve a intentar." +
+      (sirveGoogle ? " Si sigue igual, este navegador no deja usar el micrófono en la página de Google: avisa a NORTRANS." : "") : "⚠ No hay micrófono disponible: " + (e.message || e));
+    return;
+  }
+  MIME = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+  REC = new MediaRecorder(STREAM, MIME ? {mimeType: MIME, audioBitsPerSecond: 24000} : {});
+  PARTES = [];
+  REC.ondataavailable = e => { if (e.data && e.data.size) PARTES.push(e.data); };
+  REC.start();
+  T0 = Date.now();
+  boton.classList.add("grabando");
+  const tic = () => { if (!REC) return; estado("🔴 Grabando… " + Math.floor((Date.now() - T0) / 1000) + " s (suelta para enviar)"); setTimeout(tic, 250); };
+  tic();
+  TOPE = setTimeout(() => boton.dispatchEvent(new Event("pointerup")), 60000);
+}
+function terminar(boton) {
+  return new Promise(ok => {
+    clearTimeout(TOPE);
+    boton.classList.remove("grabando");
+    if (!REC) return ok(null);
+    const r = REC; REC = null;
+    r.onstop = () => {
+      const dur = (Date.now() - T0) / 1000;
+      const blob = new Blob(PARTES, {type: (r.mimeType || MIME || "audio/webm")});
+      if (dur < 0.7 || blob.size < 300) return ok({corto: true});
+      const fr = new FileReader();
+      fr.onload = () => ok({b64: String(fr.result).split(",")[1], mime: blob.type, dur: Math.round(dur)});
+      fr.readAsDataURL(blob);
+    };
+    try { r.stop(); } catch (e) { ok(null); }
+  });
+}
+function conPtt(boton, alSoltar, estado) {
+  const abajo = e => { e.preventDefault(); if (boton.disabled) return; empezar(estado, boton); };
+  const arriba = e => { if (e && e.preventDefault) e.preventDefault(); terminar(boton).then(a => { if (!a) return; if (a.corto) return estado("Mantén apretado el botón MIENTRAS hablas."); alSoltar(a); }); };
+  boton.addEventListener("pointerdown", abajo);
+  ["pointerup", "pointercancel", "pointerleave"].forEach(ev => boton.addEventListener(ev, e => { if (REC) arriba(e); }));
+  boton.addEventListener("contextmenu", e => e.preventDefault());
+}
+let AC = null;
+function desbloquearAudio() {   // los navegadores solo dejan sonar después de un toque
+  try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); } catch (e) { }
+  try { const a = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="); a.play().catch(() => { }); } catch (e) { }
+}
+const COLA = [];
+let sonando = false;
+function aUrl(b64, mime) { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return URL.createObjectURL(new Blob([u], {type: mime || "audio/webm"})); }
+function tocar(url) { COLA.push(url); siguiente(); }
+function siguiente() {
+  if (sonando || !COLA.length) return;
+  sonando = true;
+  const a = new Audio(COLA.shift());
+  a.onended = a.onerror = () => { sonando = false; siguiente(); };
+  a.play().catch(() => { sonando = false; });
+}
+function pitido() { try { if (!AC) return; const o = AC.createOscillator(), g = AC.createGain(); o.frequency.value = 880; g.gain.value = .08; o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + .15); } catch (e) { } }
+
+// ======================================================= PASAJERO
+let SALA = "", NOMBRE = "", DESDE = 0, URLS = {};
+function burbuja(m, yo) {
+  const d = document.createElement("div");
+  d.className = "m" + (yo ? " yo" : "");
+  d.dataset.id = m.id;
+  d.innerHTML = `<div class="q">${yo ? "Tú" : esc(m.n || "NORTRANS")} · ${hora(m.t)}${m.dur ? " · " + m.dur + " s" : ""}${yo ? `<span class="oido">${m.oido ? " · ✓ escuchado" : " · enviado"}</span>` : ""}</div>` +
+    (m.url ? `<button>▶ Escuchar</button>` : "");
+  if (m.url) d.querySelector("button").onclick = () => tocar(m.url);
+  return d;
+}
+function pasajero() {
+  $("#tit").textContent = "Hablar con NORTRANS";
+  $("#sub").textContent = "Canal " + NOMBRE_CANAL;
+  $("#pPas").classList.remove("oculto");
+  if (!CANAL || !API) { $("#nomErr").textContent = "Este link está incompleto: ábrelo desde el mapa de pasajeros."; $("#bEntrar").disabled = true; return; }
+  SALA = ls.get("wk_sala_" + CANAL);
+  if (!SALA || !/^[A-Za-z0-9]{16,40}$/.test(SALA)) {
+    const a = new Uint8Array(16); crypto.getRandomValues(a);
+    SALA = Array.from(a, b => "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"[b % 56]).join("") + Date.now().toString(36);
+    ls.set("wk_sala_" + CANAL, SALA);
+  }
+  $("#nom").value = ls.get("wk_nombre") || "";
+  if (!soportaMic()) $("#nomErr").textContent = "Este navegador no permite grabar audio. Prueba con Chrome o Safari actualizado.";
+  $("#bEntrar").onclick = () => {
+    const n = $("#nom").value.trim();
+    if (n.length < 2) { $("#nomErr").textContent = "Escribe tu nombre (obligatorio)."; return; }
+    NOMBRE = n; ls.set("wk_nombre", n);
+    desbloquearAudio();
+    $("#pNombre").classList.add("oculto"); $("#pConv").classList.remove("oculto");
+    $("#quien").textContent = "Hablas como " + n + " · canal " + NOMBRE_CANAL + " · 🔒 solo te escucha la central";
+    micro().catch(() => { });     // pide el permiso del micrófono de una vez
+    recibir(true);
+  };
+  const est = t => $("#est").textContent = t;
+  conPtt($("#bPtt"), a => {
+    est("Enviando…");
+    publico({f: "enviar", sala: SALA, nombre: NOMBRE, b64: a.b64, mime: a.mime, dur: a.dur}).then(r => {
+      est("✓ Enviado. La central te va a responder aquí (deja esta página abierta).");
+      $("#msgs").appendChild(burbuja({id: r.id, t: r.t, dur: a.dur, url: aUrl(a.b64, a.mime), oido: false}, true));
+      scrollTo(0, document.body.scrollHeight);
+      rapido = Date.now();
+    }).catch(e => est("⚠ No se envió: " + e.message));
+  }, est);
+}
+let rapido = 0, primera = true;
+function recibir(ahora) {
+  clearTimeout(recibir.t);
+  publico({f: "recibir", sala: SALA, desde: DESDE}).then(r => {
+    if (!r.nada) {
+      (r.msgs || []).forEach(m => {
+        const ya = document.querySelector(`.m[data-id="${m.id}"]`);
+        if (m.de === "p") {
+          if (ya) { const o = ya.querySelector(".oido"); if (o && m.oido) o.textContent = " · ✓ escuchado"; }
+          else $("#msgs").appendChild(burbuja(m, true));
+          return;
+        }
+        if (ya) return;
+        const url = m.b64 ? aUrl(m.b64, m.mime) : "";
+        const b = burbuja(Object.assign({url}, m), false);
+        $("#msgs").appendChild(b);
+        if (url && !primera) { b.classList.add("nuevo"); pitido(); tocar(url); $("#est").textContent = "🔊 Respuesta de la central"; }
+      });
+      scrollTo(0, document.body.scrollHeight);
+      DESDE = r.t || DESDE;
+    } else DESDE = Math.max(DESDE, (r.t || 0) - 30000);
+    primera = false;
+  }).catch(() => { }).finally(() => {
+    const visible = document.visibilityState !== "hidden";
+    recibir.t = setTimeout(() => recibir(), visible ? (Date.now() - rapido < 600000 ? 2500 : 6000) : 20000);
+  });
+}
+
+// ======================================================= CENTRAL
+let SALAS = [], SEL = "", MARCA = 0, ACTIVO = false, AUD = {}, CONV = null;
+function mostrarLogin(msg) { $("#pCen").classList.add("oculto"); $("#pLogin").classList.remove("oculto"); $("#lgErr").textContent = msg || ""; }
+function central() {
+  $("#tit").textContent = "Central del walkie · NORTRANS";
+  $("#sub").textContent = "Lo que hablan los pasajeros desde sus mapas";
+  if (sirveGoogle && window.google && google.script && google.script.url) {
+    // servida por Google: la sesión viene en el #s=… de la ventana de arriba
+    return google.script.url.getLocation(l => { const s = new URLSearchParams(String(l.hash || "")).get("s"); if (s) { ls.set("flota_sesion", s); try { google.script.history.replace(null, {}, ""); } catch (e) { } } seguir(s); });
+  }
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("s")) { ls.set("flota_sesion", h.get("s")); history.replaceState(null, "", location.pathname + location.search); }
+  seguir(h.get("s"));
+}
+function seguir(s) {
+  SES = s || ls.get("flota_sesion") || "";
+  $("#lgBtn").onclick = () => {
+    $("#lgErr").textContent = "Comprobando…";
+    post({tipo: "api", f: "entrar", a: [$("#lgClave").value, true]}).then(j => { if (!j.ok) throw new Error(j.error); SES = j.r.token; ls.set("flota_sesion", SES); abrirCentral(); })
+      .catch(e => $("#lgErr").textContent = e.message);
+  };
+  if (!SES) return mostrarLogin("");
+  api("sesion").then(abrirCentral).catch(e => { if (!/Sin permiso/.test(e.message)) mostrarLogin("No se pudo conectar: " + e.message); });
+}
+function abrirCentral() {
+  $("#pLogin").classList.add("oculto"); $("#pCen").classList.remove("oculto");
+  if (abrirCentral.ya) { MARCA = 0; return nuevos(); }
+  abrirCentral.ya = true;
+  $("#pLogin").classList.add("oculto"); $("#pCen").classList.remove("oculto");
+  $("#autor").value = ls.get("flota_autor") || "";
+  $("#autor").onchange = () => ls.set("flota_autor", $("#autor").value.trim());
+  $("#bActivar").onclick = () => { desbloquearAudio(); ACTIVO = true; $("#bActivar").textContent = "🔊 Escuchando"; $("#bActivar").disabled = true; micro().catch(() => { }); };
+  $("#fCanal").onchange = pintarSalas;
+  const est = t => $("#estC").textContent = t;
+  conPtt($("#bPttC"), a => {
+    if (!SEL) return;
+    est("Enviando…");
+    api("walkieResponder", SEL, a.b64, a.mime, a.dur, $("#autor").value.trim()).then(() => { est("✓ Respuesta enviada (solo la escucha esa persona)."); abrirSala(SEL, true); })
+      .catch(e => est("⚠ No se envió: " + e.message));
+  }, est);
+  document.addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat && SEL && document.activeElement.tagName !== "INPUT") { e.preventDefault(); $("#bPttC").dispatchEvent(new PointerEvent("pointerdown")); } });
+  document.addEventListener("keyup", e => { if (e.code === "Space" && SEL && REC) { e.preventDefault(); $("#bPttC").dispatchEvent(new PointerEvent("pointerup")); } });
+  $("#bBloq").onclick = () => {
+    const s = SALAS.find(x => x.id === SEL); if (!s) return;
+    const k = prompt((s.bloq ? "DESBLOQUEAR" : "BLOQUEAR (no podrá mandar más audios)") + " a " + s.nombre + ".\nClave de administrador:");
+    if (!k) return;
+    api("walkieBloquear", k, SEL, !s.bloq).then(() => { MARCA = 0; nuevos(); }).catch(e => alert(e.message));
+  };
+  nuevos();
+}
+function nuevos() {
+  clearTimeout(nuevos.t);
+  api("walkieNuevos", MARCA).then(r => {
+    if (!r.nada) {
+      const antes = {}; SALAS.forEach(s => antes[s.id] = s.ult);
+      SALAS = r.salas || [];
+      const cs = r.canales || [];
+      if ($("#fCanal").options.length <= 1) $("#fCanal").innerHTML = '<option value="">Todos los canales</option>' + cs.map(c => `<option value="${esc(c.slug)}">${esc(c.nombre)}</option>`).join("");
+      pintarSalas();
+      const nuevas = SALAS.filter(s => s.sinLeer && s.ultDe === "p" && (antes[s.id] || 0) < s.ult && MARCA);
+      if (nuevas.length) { pitido(); document.title = "(" + SALAS.reduce((a, s) => a + s.sinLeer, 0) + ") Walkie · NORTRANS"; }
+      if (ACTIVO && $("#vivo").checked) nuevas.forEach(s => vivo(s.id));
+      if (SEL && SALAS.find(s => s.id === SEL && (antes[SEL] || 0) < s.ult)) abrirSala(SEL, true);
+      MARCA = r.t;
+    }
+  }).catch(() => { }).finally(() => { nuevos.t = setTimeout(nuevos, document.visibilityState === "hidden" ? 8000 : 2500); });
+}
+function pintarSalas() {
+  const f = $("#fCanal").value;
+  const L = SALAS.filter(s => !f || s.canal === f);
+  $("#salas").innerHTML = L.map(s => `<div class="sala${s.id === SEL ? " on" : ""}" data-id="${esc(s.id)}"><div><b>${esc(s.nombre || "?")}</b>${s.bloq ? " 🚫" : ""}<div class="c">${esc(s.cn)} · ${hora(s.ult)} · ${s.n} audio(s)</div></div>${s.sinLeer ? `<span class="badge">${s.sinLeer}</span>` : ""}</div>`).join("") ||
+    '<p class="gris" style="padding:14px">Nadie ha hablado todavía (los audios se borran a las 24 h).</p>';
+  document.querySelectorAll(".sala").forEach(d => d.onclick = () => { desbloquearAudio(); abrirSala(d.dataset.id); });
+}
+function audioDe(sala, m) {
+  if (AUD[m.id]) return Promise.resolve(AUD[m.id]);
+  return api("walkieAudio", sala, m.id).then(r => (AUD[m.id] = aUrl(r.b64, r.mime)));
+}
+function abrirSala(id, refrescar) {
+  SEL = id;
+  pintarSalas();
+  api("walkieConversacion", id, true).then(c => {
+    CONV = c;
+    $("#cTit").textContent = c.nombre || "?";
+    $("#cSub").textContent = "canal " + c.cn + " · conversación privada";
+    $("#bBloq").classList.remove("oculto");
+    const s = SALAS.find(x => x.id === id); if (s) { $("#bBloq").textContent = s.bloq ? "Desbloquear" : "Bloquear"; s.sinLeer = 0; pintarSalas(); }
+    $("#bPttC").disabled = false;
+    $("#cMsgs").innerHTML = "";
+    c.msgs.forEach(m => {
+      const d = document.createElement("div");
+      d.className = "m" + (m.de === "c" ? " yo" : "");
+      d.innerHTML = `<div class="q">${m.de === "c" ? "Central" + (m.n ? " · " + esc(m.n) : "") : esc(m.n)} · ${hora(m.t)}${m.dur ? " · " + m.dur + " s" : ""}</div><button>▶ Escuchar</button>`;
+      d.querySelector("button").onclick = () => audioDe(id, m).then(tocar).catch(e => alert(e.message));
+      $("#cMsgs").appendChild(d);
+    });
+    const cu = document.querySelector(".conv .cuerpo"); cu.scrollTop = cu.scrollHeight;
+  }).catch(e => { $("#cTit").textContent = e.message; });
+}
+function vivo(id) {   // reproduce solo lo nuevo de esa sala
+  api("walkieConversacion", id, true).then(c => {
+    const nuevos = c.msgs.filter(m => m.de === "p" && !AUD[m.id] && m.t > Date.now() - 180000);
+    nuevos.reduce((p, m) => p.then(() => audioDe(id, m).then(tocar)), Promise.resolve()).catch(() => { });
+  }).catch(() => { });
+}
+
+if (CENTRAL) central(); else pasajero();
+</script>
+</body>
+</html>
