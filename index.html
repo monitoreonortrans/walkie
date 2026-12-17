@@ -122,10 +122,14 @@ function post(o) {
 function run(fn, args) {
   return new Promise((ok, mal) => { if (!(window.google && google.script)) return mal(new Error("sin conexión")); google.script.run.withSuccessHandler(ok).withFailureHandler(mal)[fn](...args); });
 }
+// (1.17.0) la autorización del mapa (si el mapa tiene clave) llega en el #t=…
+let TOKM = "";
+try { TOKM = ls.get("wk_tok_" + CANAL) || ""; } catch (e) { }
+function tomarTok(h) { const t = new URLSearchParams(String(h || "").replace(/^#/, "")).get("t"); if (t) { TOKM = t; ls.set("wk_tok_" + CANAL, t); } }
 function publico(o) {
-  o = Object.assign({tipo: "walkie", canal: CANAL}, o);
+  o = Object.assign({tipo: "walkie", canal: CANAL, tok: TOKM}, o);
   return post(o).catch(e => sirveGoogle ? run("walkieRun", [o]) : Promise.reject(e))
-    .then(j => { if (!j.ok) throw new Error(j.error || "falló"); return j; });
+    .then(j => { if (!j.ok) { if (j.clave) { const e = $("#nomErr"); if (e) e.textContent = "🔒 Abre el walkie desde el mapa de pasajeros (después de escribir la clave del mapa)."; } throw new Error(j.error || "falló"); } return j; });
 }
 let SES = "";
 function api(f, ...a) {
@@ -215,6 +219,10 @@ function burbuja(m, yo) {
   return d;
 }
 function pasajero() {
+  if (!CENTRAL) {
+    if (sirveGoogle && window.google && google.script && google.script.url) google.script.url.getLocation(l => tomarTok(l.hash));
+    else { tomarTok(location.hash); if (location.hash) history.replaceState(null, "", location.pathname + location.search); }
+  }
   $("#tit").textContent = "Hablar con NORTRANS";
   $("#sub").textContent = "Canal " + NOMBRE_CANAL;
   $("#pPas").classList.remove("oculto");
